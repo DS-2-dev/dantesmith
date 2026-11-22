@@ -990,7 +990,8 @@ async function listen() {
     // usually 1200. Some originals won't decode in Chrome (a 2000px JPEG
     // did), so a 770px copy and then the 300 stand behind it.
     const sized = (s) => d.art.replace(/\/i\/u\/\d+x\d+\//, "/i/u/" + s + "/");
-    showSong({ track: d.track, artist: d.artist, when, art: d.art && sized("_"), backups: d.art ? [sized("770x0"), d.art] : [], duration: d.duration });
+    // a stale answer is the last one saved, so it can't say a song is on now
+    showSong({ track: d.track, artist: d.artist, playing: d.playing && !d.stale, when, art: d.art && sized("_"), backups: d.art ? [sized("770x0"), d.art] : [], duration: d.duration });
   } catch {}
 }
 async function listenLive() {
@@ -1004,7 +1005,7 @@ async function listenLive() {
     const was = live && live.live;
     live = d;
     if (!d.live) { if (was) listen(); return; }
-    showSong({ track: d.track, artist: d.artist, when: d.playing ? "Currently listening!" : "Paused", art: d.art, backups: [], duration: d.duration && d.duration / 1000 });
+    showSong({ track: d.track, artist: d.artist, playing: d.playing, when: d.playing ? "Currently listening!" : "Paused", art: d.art, backups: [], duration: d.duration && d.duration / 1000 });
   } catch {}
 }
 /* Seconds into the song right now, or null when the app isn't live. */
@@ -1013,6 +1014,7 @@ function position() {
   return (live.progress + (live.playing ? live.now - live.at + performance.now() - live.got : 0)) / 1000;
 }
 function showSong(s) {
+  songPlaying = s.playing;
   const before = MUSIC.name + MUSIC.kind;
   MUSIC.name = s.track;
   MUSIC.kind = (s.artist ? s.artist + " · " : "") + s.when;
@@ -1024,14 +1026,16 @@ function showSong(s) {
   if (song !== lyricsFor) { lyricsFor = song; loadLyrics(s.artist, s.track, s.duration, song); }
 }
 
-/* lyrics: from LRCLIB, timed when it has them. While the Spotify app is
-   live, each line shows as it's sung; otherwise lines come in no
-   particular order. Around the big cover while it's open, beside the
-   little one on the sphere. A song LRCLIB doesn't know simply has none. */
+/* lyrics: from LRCLIB, timed when it has them, and only while a song is
+   playing. While the Spotify app is live, each line shows as it's sung;
+   otherwise lines come in no particular order. Around the big cover while
+   it's open, beside the little one on the sphere. A song LRCLIB doesn't
+   know simply has none. */
 const lyricsEl = document.createElement("div");
 lyricsEl.className = "space-lyrics";
 lyricsEl.setAttribute("aria-hidden", "true");
 root.appendChild(lyricsEl);
+let songPlaying = false;
 let lyricsFor = "", lyrics = [], synced = null, syncAt = -1, lyricsOn = "", lyricTimer = 0, lastLine = -1;
 const norm = (t) => String(t || "").toLowerCase().replace(/\(.*?\)|\[.*?\]/g, "").replace(/[^a-z0-9]/g, "");
 async function loadLyrics(artist, track, duration, song) {
@@ -1080,7 +1084,7 @@ function clearLyrics() {
 const cardAt = new THREE.Vector3();
 function lyricsSync() {
   let on = "";
-  if (lyrics.length && phase === "live") {
+  if (songPlaying && lyrics.length && phase === "live") {
     if (open.index >= 0) { if (items[open.index] === MUSIC && open.e > 0.6) on = "open"; }
     else if (items === workItems && route === 0 && !seekOpen && open.e < 0.05) on = "card";
   }
