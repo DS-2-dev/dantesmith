@@ -42,3 +42,10 @@ CREATE TABLE IF NOT EXISTS clicks (
   what TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS clicks_visit ON clicks (visit_id);
+
+-- Addresses that posted a "shi" and haven't left a real message since; the
+-- site plays its little game with them. See isShi() in src/index.js.
+CREATE TABLE IF NOT EXISTS watched (
+  ip_hash TEXT PRIMARY KEY,
+  since TEXT NOT NULL
+);

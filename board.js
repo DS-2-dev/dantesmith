@@ -102,6 +102,9 @@
       if (!r.ok) { status.textContent = 'Message not sent'; return; }
       bodyIn.value = '';
       if (data.message) render([...(shown || []), data.message]);
+      // the game (game.js): a shi starts it, a real message ends it
+      if (data.game) dispatchEvent(new Event('board:game'));
+      else if (data.message) dispatchEvent(new Event('board:free'));
       log.scrollTop = log.scrollHeight;
       status.textContent = 'Message sent';
     } catch {

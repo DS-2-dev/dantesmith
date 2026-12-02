@@ -200,7 +200,7 @@ function intro() {
   if (reduced) {
     meshes.forEach((m) => Object.assign(m.userData.u, { x: 1, s: planePx(), o: 1 }));
     counter.textContent = "100";
-    phase = "live";
+    goLive();
     gsap.set(nav, { yPercent: 0 });
     unhide();
     return;
@@ -246,8 +246,14 @@ function intro() {
       u.c = 1;
       gsap.to(u, { x: 1, s: planePx(), o: 1, duration: 1, ease: "power3.out" });
     });
-    gsap.delayedCall(1, () => { phase = "live"; });
+    gsap.delayedCall(1, goLive);
   }
+}
+
+/* the intro is over; game.js waits for this */
+function goLive() {
+  phase = "live";
+  window.dispatchEvent(new Event("space:live"));
 }
 
 /* frame */
@@ -720,6 +726,11 @@ function boardSync() {
   winEl.style.transform = s === 1 ? `translate(${Math.round(x)}px, ${Math.round(y)}px)` : `translate(${x}px, ${y}px) scale(${s})`;
 }
 window.addEventListener("board:closed", () => { if (open.index >= 0) collapse(); });
+// game.js: "Leave a real message" opens the board
+window.addEventListener("game:board", () => {
+  const i = items.indexOf(BOARD);
+  if (phase === "live" && i >= 0 && open.index < 0 && route === 0 && !seekOpen) expand(i);
+});
 // Like any open card: "Close" follows the pointer off the window, and gets
 // out of the way while the pointer is on it.
 winEl?.addEventListener("pointerenter", () => { if (items[open.index] === BOARD) showLabel(false); });

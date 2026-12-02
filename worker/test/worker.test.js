@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { beforeEach, describe, it } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import worker, { BODY_MAX, COOLDOWN, HOURLY_MAX, MAX_CLICKS, MAX_SECONDS, NAME_MAX, SITE, clean, sameSecret } from '../src/index.js';
+import worker, { BODY_MAX, COOLDOWN, HOURLY_MAX, MAX_CLICKS, MAX_SECONDS, NAME_MAX, SITE, clean, isShi, sameSecret } from '../src/index.js';
 
 /* D1's prepare/bind/first/all/run, over an in-memory SQLite with the real
    schema. Nothing here ever touches the live database. */
@@ -267,5 +267,54 @@ describe('admin', () => {
     assert.equal(v.tag, 'resume');
     assert.equal(v.seconds, 75);
     assert.deepEqual(v.did.map((d) => d.what), ['opened Outfitr']);
+  });
+});
+
+/* The game: a "shi" on the board marks whoever sent it, by hashed address,
+   until they leave a real message. */
+const game = (opts) => call('GET', '/game', opts);
+describe('the game', () => {
+  it('knows a shi when it sees one', () => {
+    for (const b of ['shi', 'SHI', 'shii', 'shi.', ' sHi!! ', 'shit']) assert.equal(isShi(b), true, b);
+    for (const b of ['hi', 'shine', 'shi is short for shit', 'yo', 'nice site']) assert.equal(isShi(b), false, b);
+  });
+
+  it('still posts a shi, and says the game is on', async () => {
+    const res = await post({ body: 'shi' });
+    assert.equal(res.status, 201);
+    const data = await res.json();
+    assert.equal(data.message.body, 'shi');
+    assert.equal(data.game, true);
+  });
+
+  it('marks the one who wrote it and nobody else', async () => {
+    assert.equal((await (await game()).json()).game, false);
+    await post({ body: 'shi' });
+    assert.equal((await (await game()).json()).game, true);
+    assert.equal((await (await game({ ip: '198.51.100.2' })).json()).game, false);
+    assert.equal((await (await game({ ip: null })).json()).game, false);
+  });
+
+  it('tells a marked visitor where they are and on what, from the request alone', async () => {
+    await post({ body: 'shi' });
+    const req = new Request('https://guestbook.test/game', { headers: { Origin: SITE, 'CF-Connecting-IP': '203.0.113.7',
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0 Safari/537.36' } });
+    Object.defineProperty(req, 'cf', { value: { city: 'Ogden' } });
+    const data = await (await worker.fetch(req, env)).json();
+    assert.deepEqual(data, { game: true, city: 'Ogden', device: 'Windows Chrome' });
+    assert.equal((await game({ origin: SITE })).headers.get('Access-Control-Allow-Origin'), SITE);
+  });
+
+  it('lets them go once they write something real', async () => {
+    await post({ body: 'shi' });
+    age(COOLDOWN + 1);
+    const data = await (await post({ body: 'ok fine, cool site' })).json();
+    assert.equal(data.free, true);
+    assert.equal((await (await game()).json()).game, false);
+  });
+
+  it('says nothing about the game to everyone else', async () => {
+    const data = await (await post({ body: 'hello' })).json();
+    assert.equal('game' in data || 'free' in data, false);
   });
 });

@@ -93,6 +93,12 @@ export function device(ua) {
 
 const BOT = /bot|crawl|spider|slurp|preview|headless|lighthouse|python|curl|wget/i;
 
+/* "shi", however it's dressed up ("SHI", "shiii", "shi!!", "shit"). Posting
+   one starts the game: see game(). */
+export function isShi(body) {
+  return /^s+h+i+t*$/.test(String(body).toLowerCase().replace(/[^a-z]/g, ''));
+}
+
 const ago = (seconds) => new Date(Date.now() - seconds * 1000).toISOString();
 
 async function list(env, origin) {
@@ -131,7 +137,28 @@ async function post(request, env, origin) {
   const w = whereFrom(request);
   const row = await env.DB.prepare('INSERT INTO messages (name, body, created_at, ip_hash, city, region, country, network, device) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id')
     .bind(name, body, at, key, w.city, w.region, w.country, w.network, device(request.headers.get('User-Agent'))).first();
-  return json({ message: { id: row.id, name, body, at } }, 201, origin);
+  const out = { message: { id: row.id, name, body, at } };
+  /* A shi marks the address it came from; a real message from a marked
+     address clears it. The browser that posted keeps its own mark too. */
+  if (isShi(body)) {
+    out.game = true;
+    if (ip) await env.DB.prepare('INSERT OR IGNORE INTO watched (ip_hash, since) VALUES (?, ?)').bind(key, at).run();
+  } else if (ip && (await env.DB.prepare('SELECT 1 FROM watched WHERE ip_hash = ?').bind(key).first())) {
+    await env.DB.prepare('DELETE FROM watched WHERE ip_hash = ?').bind(key).run();
+    out.free = true;
+  }
+  return json(out, 201, origin);
+}
+
+/* Whether this visitor's address is marked, and if so the city and device
+   this very request came from, for the game to say back to them. Nothing
+   stored is handed out. */
+async function game(request, env, origin) {
+  const ip = request.headers.get('CF-Connecting-IP');
+  const key = ip && (await visitorKey(ip, env.SALT || 'guestbook'));
+  const marked = !!key && !!(await env.DB.prepare('SELECT 1 FROM watched WHERE ip_hash = ?').bind(key).first());
+  if (!marked) return json({ game: false }, 200, origin);
+  return json({ game: true, city: whereFrom(request).city, device: device(request.headers.get('User-Agent')) }, 200, origin);
 }
 
 /* A page view. Sent as text/plain so the browser needs no preflight; the
@@ -236,6 +263,7 @@ export default {
     }
     if (pathname === '/messages' && request.method === 'GET') return list(env, origin);
     if (pathname === '/messages' && request.method === 'POST') return post(request, env, origin);
+    if (pathname === '/game' && request.method === 'GET') return game(request, env, origin);
     if (pathname === '/visit' && request.method === 'POST') return visit(request, env, origin);
     if (pathname === '/visit/time' && request.method === 'POST') return visit(request, env, origin, 'time');
     if (pathname === '/visit/did' && request.method === 'POST') return visit(request, env, origin, 'did');
