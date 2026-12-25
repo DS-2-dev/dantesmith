@@ -9,9 +9,9 @@
 <link rel="icon" href="/images/circle-black.png" sizes="32x32">
 <link rel="icon" href="/images/circle-white.png" sizes="32x32" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="/images/circle.svg" type="image/svg+xml" sizes="any">
-<link rel="apple-touch-icon" href="images/favicon-180.png">
+<link rel="apple-touch-icon" href="/images/favicon-180.png">
 <style>
-  @font-face { font-family: 'Areal'; src: url('fonts/abc-areal-variable.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+  @font-face { font-family: 'Areal'; src: url('/fonts/abc-areal-variable.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
   body { margin: 0; padding: clamp(16px, 2vw, 32px); cursor: default; font-family: 'Areal', sans-serif; font-size: 14px; line-height: 1.4; color: #000; background: #fff; }
   main {
     display: grid;
@@ -32,7 +32,6 @@
     .work img { border-radius: 0; clip-path: url(#continuous-corners); }
   }
   .tv-set {
-    position: relative;
     width: clamp(144px, 14vw, 210px);
     margin-top: 48px;
   }
@@ -103,7 +102,7 @@
       <button type="button" class="tv" aria-label="Turn on the TV" title="Turn on">
         <img src="/images/midnight-crt.png" width="520" height="444" alt="" draggable="false">
         <span class="tv-screen" aria-hidden="true">
-          <video muted playsinline preload="auto" hidden></video>
+          <video muted playsinline hidden></video>
           <canvas class="tv-static" width="128" height="96" hidden></canvas>
         </span>
       </button>
@@ -139,7 +138,7 @@
     </figure>
   </div>
 </main>
-<script src="/tv.js?v=7" defer></script>
+<script src="/tv.js?v=8" defer></script>
 <script src="/visit.js" defer></script>
 </body>
 </html>

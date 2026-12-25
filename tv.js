@@ -27,11 +27,6 @@
     current = queue.pop();
   }
 
-  function advance() {
-    nextClip();
-    tune();
-  }
-
   function play() {
     video.play().catch(error => {
       // The browser refused sound: carry on muted.
@@ -42,11 +37,12 @@
     });
   }
 
-  function tune() {
+  function advance() {
     clearTimeout(retry);
+    nextClip();
     video.hidden = true;
     video.src = current.src;
-    tv.setAttribute('aria-label', current.name + '. Change channel');
+    tv.setAttribute('aria-label', current.name + ': change channel');
     showStatic();
     play();
   }

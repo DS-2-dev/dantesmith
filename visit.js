@@ -10,9 +10,7 @@
 // ?from=linkedin-dm), since referrers mostly arrive empty or as a bare host.
 //
 // Beyond the view itself it sends how long the page was actually on screen,
-// each time it's hidden, and what was done: links followed, plus whatever
-// the page reports as a "site:did" event (space.js: work opened, About,
-// email copied, searches).
+// each time it's hidden, and which links were followed.
 (() => {
   const ENDPOINT = 'https://guestbook.ds2dev.workers.dev/visit';
   const params = new URLSearchParams(location.search);
@@ -57,11 +55,9 @@
   });
   addEventListener('pagehide', report);
 
-  const did = (what) => { if (what) send('/did', { what: String(what).slice(0, 120) }); };
-  addEventListener('site:did', (e) => did(e.detail));
   document.addEventListener('click', (e) => {
     const a = e.target.closest && e.target.closest('a[href]');
     if (!a || a.getAttribute('href').startsWith('#')) return;
-    did('clicked ' + (a.textContent.trim() || a.href));
+    send('/did', { what: ('clicked ' + (a.textContent.trim() || a.href)).slice(0, 120) });
   }, true);
 })();
