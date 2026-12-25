@@ -1,21 +1,14 @@
-// guestbook: the message board on dantesmith.studio. Anyone can read every
-// message and leave one; nothing is ever edited. Deleting takes the admin
-// token, a Worker secret (`npx wrangler secret put ADMIN_TOKEN`).
-// It also counts page views from the site's beacon. Each message and visit
-// keeps roughly where it came from (Cloudflare's city, region, country and
-// network) and the device; never the address itself. Only /admin shows them.
+// guestbook: counts page views on dantesmith.studio from the site's beacon
+// (visit.js). Each visit keeps roughly where it came from (Cloudflare's city,
+// region, country and network) and the device; never the address itself. Only
+// /admin shows them, behind ADMIN_TOKEN, a Worker secret (`npx wrangler secret
+// put ADMIN_TOKEN`). The site once had a message board; what people left there
+// is still in the database and still shown on /admin.
 
 import ADMIN_PAGE from './admin.js';
 
 export const SITE = 'https://dantesmith.studio';
 const LOCALHOST = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
-export const NAME_MAX = 24;
-export const BODY_MAX = 280;
-/* One message per visitor per this many seconds. */
-export const COOLDOWN = 30;
-/* Across everyone, at most this many messages an hour: a ceiling on what a
-   bot rotating addresses could pour in before anyone notices. */
-export const HOURLY_MAX = 60;
 const READ_LIMIT = 200;
 /* The same visitor on the same page within this many seconds is one visit. */
 export const VISIT_GAP = 1800;
@@ -26,7 +19,7 @@ export const MAX_SECONDS = 4 * 3600;
 export const MAX_CLICKS = 100;
 const VIEW = /^[A-Za-z0-9-]{8,64}$/;
 
-/* Browsers may read from anywhere the site lives; only these may write. */
+/* Only these may report visits. */
 export function allowedOrigin(origin) {
   return !!origin && (origin === SITE || LOCALHOST.test(origin));
 }
@@ -94,45 +87,6 @@ export function device(ua) {
 const BOT = /bot|crawl|spider|slurp|preview|headless|lighthouse|python|curl|wget/i;
 
 const ago = (seconds) => new Date(Date.now() - seconds * 1000).toISOString();
-
-async function list(env, origin) {
-  const { results } = await env.DB.prepare(
-    `SELECT id, name, body, created_at AS at FROM messages ORDER BY id DESC LIMIT ${READ_LIMIT}`
-  ).all();
-  return json({ messages: results.reverse() }, 200, origin);
-}
-
-async function post(request, env, origin) {
-  if (!allowedOrigin(origin)) return json({ error: 'origin' }, 403, origin);
-  let input;
-  try { input = await request.json(); } catch { return json({ error: 'bad json' }, 400, origin); }
-  // A field people never see; anything that fills it in is a bot. It is told
-  // it succeeded, so it has no reason to try again.
-  if (input.website) return json({ ok: true }, 200, origin);
-  const name = clean(input.name, NAME_MAX) || 'guest';
-  const body = clean(input.body, BODY_MAX);
-  if (!body) return json({ error: 'empty' }, 400, origin);
-
-  const flood = await env.DB.prepare('SELECT COUNT(*) AS n FROM messages WHERE created_at > ?').bind(ago(3600)).first();
-  if (flood.n >= HOURLY_MAX) return json({ error: 'busy', wait: 600 }, 429, origin);
-
-  /* The cooldown keys on the visitor's address, hashed. When Cloudflare
-     can't say who it is, there is no cooldown to share; the hourly ceiling
-     still holds. */
-  const ip = request.headers.get('CF-Connecting-IP');
-  const key = ip ? await visitorKey(ip, env.SALT || 'guestbook') : 'unknown';
-  if (ip) {
-    const recent = await env.DB.prepare('SELECT 1 FROM messages WHERE ip_hash = ? AND created_at > ? LIMIT 1')
-      .bind(key, ago(COOLDOWN)).first();
-    if (recent) return json({ error: 'slow down', wait: COOLDOWN }, 429, origin);
-  }
-
-  const at = new Date().toISOString();
-  const w = whereFrom(request);
-  const row = await env.DB.prepare('INSERT INTO messages (name, body, created_at, ip_hash, city, region, country, network, device) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id')
-    .bind(name, body, at, key, w.city, w.region, w.country, w.network, device(request.headers.get('User-Agent'))).first();
-  return json({ message: { id: row.id, name, body, at } }, 201, origin);
-}
 
 /* A page view. Sent as text/plain so the browser needs no preflight; the
    body is still JSON. Always answers 204, so a page never waits on it. */
@@ -217,12 +171,6 @@ async function adminData(request, env) {
   return json({ totals, messages: messages.results, visits: rows }, 200, null);
 }
 
-async function remove(request, env, origin, id) {
-  if (!(await isAdmin(request, env))) return json({ error: 'no' }, 401, origin);
-  await env.DB.prepare('DELETE FROM messages WHERE id = ?').bind(id).run();
-  return json({ ok: true }, 200, origin);
-}
-
 export default {
   async fetch(request, env) {
     const origin = request.headers.get('Origin');
@@ -231,11 +179,9 @@ export default {
     if (request.method === 'OPTIONS') {
       return new Response(null, {
         status: 204,
-        headers: { ...corsHeaders(origin), 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400' },
+        headers: { ...corsHeaders(origin), 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400' },
       });
     }
-    if (pathname === '/messages' && request.method === 'GET') return list(env, origin);
-    if (pathname === '/messages' && request.method === 'POST') return post(request, env, origin);
     if (pathname === '/visit' && request.method === 'POST') return visit(request, env, origin);
     if (pathname === '/visit/time' && request.method === 'POST') return visit(request, env, origin, 'time');
     if (pathname === '/visit/did' && request.method === 'POST') return visit(request, env, origin, 'did');
@@ -243,8 +189,6 @@ export default {
       return new Response(ADMIN_PAGE, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' } });
     }
     if (pathname === '/admin/data' && request.method === 'GET') return adminData(request, env);
-    const one = pathname.match(/^\/messages\/(\d+)$/);
-    if (one && request.method === 'DELETE') return remove(request, env, origin, +one[1]);
     return json({ error: 'not found' }, 404, origin);
   },
 };

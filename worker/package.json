@@ -1,7 +1,7 @@
 {
   "name": "guestbook",
   "version": "1.0.0",
-  "description": "The message board on dantesmith.studio: notes visitors leave, kept for good",
+  "description": "Visit counts for dantesmith.studio, shown on /admin",
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
