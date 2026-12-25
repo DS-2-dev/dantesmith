@@ -6,17 +6,140 @@
 <title>Dante Smith</title>
 <!-- On these days, in the visitor's own day, the site is only that day's poem. -->
 <script>(function(){var d=new Date(),m=d.getMonth(),n=d.getDate();if(m===9&&n===31)location.replace('/oct/');else if(m===10&&n===17)location.replace('/nov/');})();</script>
-<link rel="icon" href="images/favicon-32.png" sizes="32x32">
-<link rel="icon" href="images/favicon-512.png" sizes="512x512">
+<link rel="icon" href="/images/circle-black.png" sizes="32x32">
+<link rel="icon" href="/images/circle-white.png" sizes="32x32" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="/images/circle.svg" type="image/svg+xml" sizes="any">
 <link rel="apple-touch-icon" href="images/favicon-180.png">
 <style>
   @font-face { font-family: 'Areal'; src: url('fonts/abc-areal-variable.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
-  body { margin: 0; min-height: 100dvh; display: grid; place-items: center; cursor: default; font-family: 'Areal', sans-serif; font-size: 14px; line-height: 1.4; color: #000; background: #fff; }
-  p { margin: 0; }
+  body { margin: 0; padding: clamp(16px, 2vw, 32px); cursor: default; font-family: 'Areal', sans-serif; font-size: 14px; line-height: 1.4; color: #000; background: #fff; }
+  main {
+    display: grid;
+    grid-template-columns: 1fr 2fr;
+    gap: clamp(24px, 4vw, 80px);
+    align-items: start;
+  }
+  .work { display: grid; min-width: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: clamp(10px, 1vw, 20px); }
+  .work figure { margin: 0; cursor: not-allowed; }
+  .work figcaption { display: flex; justify-content: space-between; margin-top: 10px; }
+  .work img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 3% / 2.4%;
+  }
+  @supports (clip-path: url(#continuous-corners)) {
+    .work img { border-radius: 0; clip-path: url(#continuous-corners); }
+  }
+  .tv-set {
+    position: relative;
+    width: clamp(144px, 14vw, 210px);
+    margin-top: 48px;
+  }
+  .tv {
+    display: block;
+    position: relative;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    transform-origin: 50% 95%;
+  }
+  .tv img { width: 100%; height: auto; display: block; }
+  .tv-screen {
+    position: absolute;
+    inset: 10% 10% 21% 9%;
+    clip-path: url(#tv-glass);
+    pointer-events: none;
+    overflow: hidden;
+    background: #080b10;
+  }
+  .tv-screen::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(ellipse at 28% 0%, rgb(255 255 255 / 7%), transparent 55%),
+      radial-gradient(ellipse, transparent 54%, rgb(0 0 0 / 18%) 100%),
+      repeating-linear-gradient(transparent 0 1px, rgb(0 0 0 / 5%) 2px, transparent 3px);
+  }
+  .tv-screen video, .tv-screen canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .tv:focus-visible { outline: 2px solid #4f84c8; outline-offset: 4px; }
+  @media (min-width: 761px) {
+    header {
+      display: flex;
+      flex-direction: column;
+      min-height: calc(100svh - 2 * clamp(16px, 2vw, 32px));
+    }
+    header address { margin-bottom: 48px; }
+    .tv-set { margin-top: auto; }
+  }
+  @media (max-width: 760px) {
+    main { grid-template-columns: 1fr; gap: 40px; }
+    header { display: contents; }
+    header address { margin-top: -12px; }
+    .tv-set { order: 1; margin-top: 0; }
+  }
+  p { margin: 0; max-width: 48ch; text-wrap: pretty; }
+  address { margin-top: 2em; font-style: normal; display: grid; justify-items: start; }
+  a { color: inherit; text-decoration: none; transition: color 180ms ease; }
+  a:is(:hover, :focus-visible) { color: #707070; }
+  @media (prefers-reduced-motion: reduce) { a { transition: none; } }
 </style>
 </head>
 <body>
-<p>more things arriving soon...</p>
+<main>
+  <header>
+    <p>Dante Smith is a current student at WSU. He’s a rebellious thinker who works with CAD, AI, software, and hardware. His sole purpose is to create beautiful technology for humans.</p>
+    <address>
+      <a href="mailto:dantesmith@mail.weber.edu">dantesmith@mail.weber.edu</a>
+      <a href="https://www.linkedin.com/in/dante-smith-">LinkedIn</a>
+      <a href="https://www.are.na/dante-smith">Are.na</a>
+      <a href="https://x.com/therealkidchino" aria-label="X (@therealkidchino)">X</a>
+    </address>
+    <!-- TV by PNGimg.com, resized. https://pngimg.com/image/39213 · https://creativecommons.org/licenses/by-nc/4.0/ -->
+    <div class="tv-set">
+      <button type="button" class="tv" aria-label="Turn on the TV" title="Turn on">
+        <img src="/images/midnight-crt.png" width="520" height="444" alt="" draggable="false">
+        <span class="tv-screen" aria-hidden="true">
+          <video muted playsinline preload="auto" hidden></video>
+          <canvas class="tv-static" width="128" height="96" hidden></canvas>
+        </span>
+      </button>
+    </div>
+  </header>
+  <div class="work">
+    <svg aria-hidden="true" width="0" height="0" style="position:absolute" focusable="false">
+      <defs>
+        <clipPath id="tv-glass" clipPathUnits="objectBoundingBox">
+          <path d="M .018 .022 Q .5 -.022 .982 .022 Q 1.018 .5 .982 .978 Q .5 1.022 .018 .978 Q -.018 .5 .018 .022Z"/>
+        </clipPath>
+        <!-- Continuous curves scaled for a 4:5 frame. -->
+        <clipPath id="continuous-corners" clipPathUnits="objectBoundingBox">
+          <path d="M 0.0535 0 H 0.9465
+            C 0.965 0 0.9745 0 0.9825 0.00305
+            C 0.989 0.00555 0.99305 0.0088 0.9962 0.014
+            C 1 0.0204 1 0.028 1 0.0428 V 0.9572
+            C 1 0.972 1 0.9796 0.9962 0.986
+            C 0.99305 0.9912 0.989 0.99445 0.9825 0.99695
+            C 0.9745 1 0.965 1 0.9465 1 H 0.0535
+            C 0.035 1 0.0255 1 0.0175 0.99695
+            C 0.011 0.99445 0.00695 0.9912 0.0038 0.986
+            C 0 0.9796 0 0.972 0 0.9572 V 0.0428
+            C 0 0.028 0 0.0204 0.0038 0.014
+            C 0.00695 0.0088 0.011 0.00555 0.0175 0.00305
+            C 0.0255 0 0.035 0 0.0535 0 Z"/>
+        </clipPath>
+      </defs>
+    </svg>
+    <figure>
+      <img src="/images/ooooo.svg" width="1089" height="1360" alt="Orpheus O on a blue background">
+      <figcaption><span>Orpheus</span> <span>2026/27</span></figcaption>
+    </figure>
+  </div>
+</main>
+<script src="/tv.js?v=7" defer></script>
 <script src="/visit.js" defer></script>
 </body>
 </html>
