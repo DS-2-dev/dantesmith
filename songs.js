@@ -3,7 +3,7 @@
 // app.
 (() => {
   const ENDPOINT = 'https://now-playing.ds2dev.workers.dev/recent';
-  const EVERY = 30000;
+  const EVERY = 10000;
   const FULL = 5; // with this many, the row goes round instead of ending
   // In covers: how far the first one sits from the middle, and each one after.
   const FIRST = 0.62;
@@ -14,6 +14,8 @@
   // with a little life and no wobble.
   const PULL = 150;
   const DRAG = 21;
+  // And a gentler one, for when a new song brings itself to the front.
+  const ARRIVE = [40, 12];
 
   const root = document.querySelector('.songs');
   const flow = root.querySelector('.songs-flow');
@@ -29,7 +31,7 @@
   let speed = 0; // songs a second
   let frame = 0;
   let held = null; // the drag under way
-  let moved = false; // once someone moves it, a new song doesn't pull them back
+  let checking = false;
   const cards = new Map(); // by song link, so a cover isn't loaded twice
 
   const clamp = (n, low, high) => Math.min(Math.max(n, low), high);
@@ -47,6 +49,14 @@
     return days === 1 ? 'Yesterday' : `${days} days ago`;
   }
 
+  // Fades something in, or out with `to` as 0.
+  function fade(piece, from, ms, to) {
+    if (still.matches) return null;
+    const frames = [{ opacity: from, offset: 0 }];
+    if (to !== undefined) frames.push({ opacity: to, offset: 1 });
+    return piece.animate(frames, { duration: ms, easing: 'ease', fill: to === undefined ? 'none' : 'forwards' });
+  }
+
   function place() {
     const n = songs.length;
     songs.forEach((song, i) => {
@@ -58,7 +68,9 @@
       const near = Math.sin(clamp(d, -1, 1) * Math.PI / 2);
       const x = near * FIRST + past * REST;
       const z = -Math.abs(near) * BACK - Math.abs(past) * 0.08;
-      const { style } = cards.get(song.url);
+      const card = cards.get(song.url);
+      const { style } = card;
+      card.spot = d;
       style.transform = `translate3d(calc(var(--cover) * ${x.toFixed(4)}), 0, calc(var(--cover) * ${z.toFixed(4)})) rotateY(${(-near * TURN).toFixed(2)}deg)`;
       // Going round, a cover leaves one end and joins the other unseen.
       style.opacity = round() ? clamp((n / 2 - Math.abs(d)) * 2, 0, 1) : 1;
@@ -69,13 +81,14 @@
   function label() {
     const song = songs[index()];
     const time = song.playing ? 'Now playing' : ago(song.playedAt);
+    if (title.href !== song.url && title.href) fade(title.parentElement, 0, 300);
     if (title.textContent !== song.track) title.textContent = song.track;
     if (title.href !== song.url) title.href = song.url;
     if (artist.textContent !== (song.artist || '')) artist.textContent = song.artist || '';
     if (when.textContent !== time) when.textContent = time;
   }
 
-  function glide(to) {
+  function glide(to, [pull, drag] = [PULL, DRAG]) {
     goal = inRow(to);
     cancelAnimationFrame(frame);
     if (still.matches) { at = goal; speed = 0; place(); return; }
@@ -84,7 +97,7 @@
       // Small fixed steps, so it moves the same on a 60 and a 120Hz screen.
       for (let left = clamp((now - last) / 1000, 0, 0.05); left > 0; left -= 0.004) {
         const dt = Math.min(left, 0.004);
-        speed += ((goal - at) * PULL - speed * DRAG) * dt;
+        speed += ((goal - at) * pull - speed * drag) * dt;
         at += speed * dt;
       }
       last = now;
@@ -95,48 +108,93 @@
     frame = requestAnimationFrame(step);
   }
 
-  function update(latest) {
-    const front = songs.length ? songs[index()].url : null;
-    const kept = moved ? latest.findIndex((song) => song.url === front) : -1;
-    const same = latest.length === songs.length && latest.every((song, i) => song.url === songs[i].url);
-    songs = latest;
-    for (const [url, card] of cards) {
-      if (!songs.some((song) => song.url === url)) { card.remove(); cards.delete(url); }
-    }
-    for (const song of songs) {
+  function makeCard(song) {
+    const card = document.createElement('span');
+    card.className = 'songs-card';
+    if (!song.art) return card;
+    const cover = new Image();
+    cover.alt = '';
+    cover.draggable = false;
+    // Spotify's 300px copy is plenty at this size; the full one stands by.
+    cover.onerror = () => {
+      if (cover.src === song.art) cover.remove();
+      else cover.src = song.art;
+    };
+    cover.src = song.art.replace('/ab67616d0000b273', '/ab67616d00001e02');
+    card.append(cover);
+    return card;
+  }
+
+  // Makes any covers it doesn't have yet, and waits for them to load, though
+  // not forever.
+  function prepare(latest) {
+    const covers = [];
+    for (const song of latest) {
       if (cards.has(song.url)) continue;
-      const card = document.createElement('span');
-      card.className = 'songs-card';
-      if (song.art) {
-        const cover = new Image();
-        cover.alt = '';
-        cover.draggable = false;
-        cover.onerror = () => cover.remove();
-        cover.src = song.art;
-        card.append(cover);
-      }
+      const card = makeCard(song);
       cards.set(song.url, card);
-      row.append(card);
+      const cover = card.querySelector('img');
+      if (cover) covers.push(cover.decode().catch(() => {}));
     }
+    return Promise.race([Promise.all(covers), new Promise((done) => setTimeout(done, 3000))]);
+  }
+
+  function update(latest) {
+    const first = !songs.length;
+    const same = latest.length === songs.length && latest.every((song, i) => song.url === songs[i].url);
+    const was = first ? 0 : index();
+    const shown = first ? null : songs[was].url;
+    const arrived = !first && latest[0].playing && latest[0].url !== songs[0].url;
+    songs = latest;
+
     if (!same) {
-      cancelAnimationFrame(frame);
-      at = goal = Math.max(kept, 0);
-      speed = 0;
+      // Stay on the cover that was showing, wherever it is in the list now.
+      const now = songs.findIndex((song) => song.url === shown);
+      at = (now < 0 ? Math.min(was, songs.length - 1) : now) + (at - Math.round(at));
+      for (const [url, card] of cards) {
+        if (songs.some((song) => song.url === url)) continue;
+        cards.delete(url);
+        const out = card.isConnected && fade(card, card.style.opacity, 400, 0);
+        if (out) out.onfinish = () => card.remove();
+        else card.remove();
+      }
+    }
+    const spots = new Map(songs.map((song) => [song.url, cards.get(song.url).spot]));
+    for (const song of songs) {
+      const card = cards.get(song.url);
+      if (!card.isConnected) row.append(card);
     }
     place();
-    root.classList.add('ready');
     root.hidden = false;
+    root.classList.add('ready');
+    if (first || same) return;
+
+    // A cover that's new, or now sits somewhere else, fades in where it is.
+    for (const song of songs) {
+      const card = cards.get(song.url);
+      const before = spots.get(song.url);
+      if (before === undefined || Math.abs(card.spot - before) > 0.5) fade(card, 0, 600);
+    }
+    // Then the row goes to a song that just came on, the short way round.
+    const newest = round() && at > songs.length / 2 ? songs.length : 0;
+    glide(arrived || was === 0 ? newest : Math.round(at), ARRIVE);
   }
 
   async function check() {
-    if (document.hidden) return;
+    if (document.hidden || checking) return;
+    checking = true;
     try {
       const response = await fetch(ENDPOINT, { cache: 'no-store' });
       if (!response.ok) throw new Error(response.status);
       const { songs: latest } = await response.json();
-      if (held) return; // not under someone's hand; the next check will do
-      if (latest.length) return update(latest);
-    } catch {}
+      if (latest.length) {
+        await prepare(latest);
+        // Not under someone's hand; the next check will do.
+        if (!held) update(latest);
+      }
+    } catch {} finally {
+      checking = false;
+    }
     if (!songs.length) root.hidden = true;
   }
 
@@ -155,7 +213,6 @@
     if (gap > 0) speed = speed * 0.4 + (held.lastX - e.clientX) / width / gap * 1000 * 0.6;
     held.lastX = e.clientX;
     held.time = e.timeStamp;
-    moved = true;
     at = held.from + (held.x - e.clientX) / width;
     // Past the end of a short row, it gives a little and no more.
     const end = inRow(at);
@@ -174,7 +231,6 @@
   flow.addEventListener('pointercancel', letGo);
 
   function move(by) {
-    moved = true;
     glide(Math.round(goal) + by);
   }
   // Covers are dragged, not clicked, but Enter, Space and screen readers

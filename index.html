@@ -6,6 +6,9 @@
 <title>Dante Smith</title>
 <!-- On these days, in the visitor's own day, the site is only that day's poem. -->
 <script>(function(){var d=new Date(),m=d.getMonth(),n=d.getDate();if(m===9&&n===31)location.replace('/oct/');else if(m===10&&n===17)location.replace('/nov/');})();</script>
+<!-- Everything starts clear and fades in once it can be drawn whole: see the script at the end. -->
+<script>document.documentElement.classList.add('fade');</script>
+<link rel="preload" href="/fonts/abc-areal-variable.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" href="/images/circle-black.png" sizes="32x32">
 <link rel="icon" href="/images/circle-white.png" sizes="32x32" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="/images/circle.svg" type="image/svg+xml" sizes="any">
@@ -31,8 +34,7 @@
   @supports (clip-path: url(#continuous-corners)) {
     .work img { border-radius: 0; clip-path: url(#continuous-corners); }
   }
-  .songs { container-type: inline-size; margin-top: 2em; opacity: 0; transition: opacity 240ms ease; }
-  .songs.ready { opacity: 1; }
+  .songs { container-type: inline-size; margin-top: 2em; }
   .songs[hidden] { display: none; }
   .songs-flow, .songs-text { --cover: clamp(84px, 38cqi, 150px); width: calc(var(--cover) * 2.4); }
   .songs-flow { display: block; position: relative; isolation: isolate; height: var(--cover); padding: 0; border: 0; background: none; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
@@ -103,11 +105,13 @@
     .songs { margin-top: -12px; }
     .tv-set { order: 1; margin-top: 0; }
   }
+  .fade :is(header > *, .work figure) { opacity: 0; transition: opacity 700ms ease; }
+  .fade :is(header > *, .work figure).in:not(.songs:not(.ready)) { opacity: 1; }
   p { margin: 0; max-width: 48ch; text-wrap: pretty; }
   address { margin-top: 2em; font-style: normal; display: grid; justify-items: start; }
   a { color: inherit; text-decoration: none; transition: color 180ms ease; }
   a:is(:hover, :focus-visible) { color: #707070; }
-  @media (prefers-reduced-motion: reduce) { a, .songs { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { a, .fade :is(header > *, .work figure) { transition: none; } }
 </style>
 </head>
 <body>
@@ -169,8 +173,22 @@
     </figure>
   </div>
 </main>
+<script>
+  // Fades each piece in, top to bottom, once the font is here and its own
+  // picture has loaded, so nothing swaps, shifts or paints in halfway. The
+  // songs also wait for songs.js to mark them ready.
+  (() => {
+    const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+    const font = Promise.race([document.fonts.load('14px Areal').catch(() => {}), wait(2000)]);
+    document.querySelectorAll('header > *, .work figure').forEach((piece, i) => {
+      const picture = piece.querySelector('img');
+      const loaded = picture && picture.decode().catch(() => {});
+      Promise.all([loaded, font.then(() => wait(i * 90))]).then(() => piece.classList.add('in'));
+    });
+  })();
+</script>
 <script src="/tv.js?v=8" defer></script>
-<script src="/songs.js?v=1" defer></script>
+<script src="/songs.js?v=3" defer></script>
 <script src="/visit.js" defer></script>
 </body>
 </html>
