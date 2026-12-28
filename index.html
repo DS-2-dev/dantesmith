@@ -31,6 +31,28 @@
   @supports (clip-path: url(#continuous-corners)) {
     .work img { border-radius: 0; clip-path: url(#continuous-corners); }
   }
+  .songs { container-type: inline-size; margin-top: 2em; opacity: 0; transition: opacity 240ms ease; }
+  .songs.ready { opacity: 1; }
+  .songs[hidden] { display: none; }
+  .songs-flow, .songs-text { --cover: clamp(84px, 38cqi, 150px); width: calc(var(--cover) * 2.4); }
+  .songs-flow { display: block; position: relative; isolation: isolate; height: var(--cover); padding: 0; border: 0; background: none; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+  .songs-row { position: absolute; inset: 0; perspective: calc(var(--cover) * 4); transform-style: preserve-3d; }
+  .songs-flow.held { cursor: grabbing; }
+  .songs-flow:focus-visible { outline: 2px solid #4f84c8; outline-offset: 6px; }
+  .songs-card {
+    position: absolute;
+    top: 0;
+    left: calc(50% - var(--cover) / 2);
+    width: var(--cover);
+    height: var(--cover);
+    background: #ddd;
+    box-shadow: 0 1px 5px rgb(0 0 0 / 28%);
+    will-change: transform;
+  }
+  .songs-card img { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+  .songs-text { display: grid; font-size: 12px; justify-items: center; min-height: 4.2em; margin-top: 14px; }
+  .songs-text > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .songs-artist, .songs-when { color: #707070; }
   .tv-set {
     width: clamp(144px, 14vw, 210px);
     margin-top: 48px;
@@ -78,19 +100,28 @@
     main { grid-template-columns: 1fr; gap: 40px; }
     header { display: contents; }
     header address { margin-top: -12px; }
+    .songs { margin-top: -12px; }
     .tv-set { order: 1; margin-top: 0; }
   }
   p { margin: 0; max-width: 48ch; text-wrap: pretty; }
   address { margin-top: 2em; font-style: normal; display: grid; justify-items: start; }
   a { color: inherit; text-decoration: none; transition: color 180ms ease; }
   a:is(:hover, :focus-visible) { color: #707070; }
-  @media (prefers-reduced-motion: reduce) { a { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { a, .songs { transition: none; } }
 </style>
 </head>
 <body>
 <main>
   <header>
     <p>Dante Smith is a current student at WSU. He’s a rebellious thinker who works with CAD, AI, software, and hardware. His sole purpose is to create beautiful technology for humans.</p>
+    <section class="songs" aria-label="Recently played">
+      <button type="button" class="songs-flow" aria-label="Next song"><span class="songs-row"></span></button>
+      <div class="songs-text" aria-live="polite">
+        <a class="songs-title"></a>
+        <span class="songs-artist"></span>
+        <span class="songs-when"></span>
+      </div>
+    </section>
     <address>
       <a href="mailto:dantesmith@mail.weber.edu">dantesmith@mail.weber.edu</a>
       <a href="https://www.linkedin.com/in/dante-smith-">LinkedIn</a>
@@ -139,6 +170,7 @@
   </div>
 </main>
 <script src="/tv.js?v=8" defer></script>
+<script src="/songs.js?v=1" defer></script>
 <script src="/visit.js" defer></script>
 </body>
 </html>
